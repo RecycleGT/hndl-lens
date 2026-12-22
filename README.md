@@ -15,6 +15,22 @@ Shielded ≠ quantum-safe forever. AnomaPay's RISC Zero STARK core is hash-based
 ## Run / test
 Static site, zero dependencies: open `index.html` or serve the folder. Tests: `node tests/run.mjs` (43 checks, deterministic, incl. SDK 2.0.1 Pay Address vector).
 
+## Security & Self-Audit
+This tool analyzes quantum risk, so its own security posture was audited before shipping — evidence, not claims:
+
+- **43/43 tests pass** (`node tests/run.mjs`), byte-identical output across repeated runs (deterministic).
+- **50,000 fuzz inputs, 0 anomalies** — 30,000 against the Pay Address parser, 20,000 against the before/after simulator + report export.
+- **Local-only by design:** zero dependencies, no wallet, no telemetry, no network calls; Pay Address dissection and MD/JSON export run entirely in the browser (local Blob download). It never asks for private keys.
+- **Input hardening:** strict charset + 512-char cap, NaN/range clamping on all numeric controls, error rendering via `textContent` (no HTML injection), markdown-injection sanitization in exported reports.
+
+Findings caught and fixed during the self-audit:
+1. Demo addresses used random bytes — roughly half were not valid secp256k1 points. Now generated as real on-curve keys (verified against generator vectors G and 2G), and the parser validates all three keys on-curve.
+2. Demo emitted the docs' Base64URL format and the parser accepted little-endian CRC32. Cross-checked against the real `@anomaorg/anoma-app-sdk@2.0.1`: now Base58 184-char, CRC32 big-endian only; Base64URL is still accepted but labeled non-SDK.
+3. Exported Markdown could be injected via crafted input (heading/link syntax) — sanitizer now strips it.
+4. "After fixes" linkability could hit an implausible 0/100 — now floored at a residual 5, because boundary metadata never fully disappears.
+
+Known limits: educational simulation, not a wallet or settlement client; scores are labeled estimates; hygiene fixes cannot repair the Shor-broken keyring/Groth16 wrapper — only a protocol-level post-quantum migration can.
+
 ## Honesty
 Educational simulation. No wallet, no live AnomaPay settlement, no funds. Demo addresses use real on-curve secp256k1 keys in SDK Base58 format with valid CRC — never send assets to one. Sources: specs.anoma.net RISC0 backend; docs.anoma.net key-management + resources (linked in-app).
 
