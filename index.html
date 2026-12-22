@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HNDL-Lens — How long will your private payment stay private?</title>
+<meta name="description" content="Per-component quantum exposure map for AnomaPay: which parts are harvest-now-decrypt-later safe, which break under Shor, and what leaks at the pool boundary today.">
+<link rel="stylesheet" href="styles.css"></head><body>
+<header><div class="brand"><span class="lens"></span>HNDL<b>-Lens</b></div><nav><a href="#map">Exposure map</a><a href="#horizon">Horizon</a><a href="#boundary">Boundary leak</a><a href="#address">Pay Address</a></nav><span class="tag">AnomaPay · BNB Privacy</span></header>
+<main>
+<section class="hero" id="map">
+ <div class="hero-copy"><p class="kicker">HARVEST NOW · DECRYPT LATER</p>
+ <h1>Your shielded payment is only as quantum-safe as its weakest component.</h1>
+ <p class="sub">AnomaPay mixes hash-based STARKs with elliptic-curve keys and a Groth16 wrapper. HNDL-Lens maps every component — what survives a quantum computer, what breaks, and what leaks at the pool boundary <em>today</em>.</p>
+ <div class="verdict"><div><span>Overall exposure</span><strong id="overall">HIGH for long horizons</strong></div><div><span>Weakest link</span><strong>secp256k1 keyring + Groth16/BN254 wrapper</strong></div><div><span>Strongest link</span><strong>RISC Zero STARK core (hash-based)</strong></div></div>
+ <p class="note">Educational simulation, client-side only. No wallet, no keys requested, no live settlement claim. Every claim sourced below.</p></div>
+ <div class="flow" aria-label="AnomaPay flow exposure map">
+  <div class="node safe"><b>Compliance + logic proof</b><span>RISC Zero STARK · FRI · hash-based</span><i>QUANTUM-SAFE*</i><p>Spec marks RISC-V &amp; recursion provers quantum-safe (97–99 bits).</p></div><div class="arrow">→ wrapped for cheap on-chain verify →</div>
+  <div class="node broken"><b>STARK→SNARK wrapper</b><span>Groth16 · BN254 pairing · trusted setup</span><i>SHOR-BROKEN</i><p>Spec: “Quantum Safe? No.” Future forgery risk to the wrapper, not retro-decryption of the STARK itself.</p></div><div class="arrow">↓ settles via EVM adapter ↓</div>
+  <div class="row3">
+   <div class="node broken"><b>Authority key</b><span>secp256k1 ECDSA</span><i>SHOR-BROKEN</i><p>Harvested pubkey → future signing-key recovery.</p></div>
+   <div class="node broken"><b>Encryption + discovery keys</b><span>secp256k1 ECDH-style</span><i>SHOR-BROKEN</i><p>The real HNDL target: recorded ciphertexts open later.</p></div>
+   <div class="node halved"><b>Nullifier commitment</b><span>SHA-256(nk)</span><i>GROVER-HALVED</i><p>256→~128-bit effective. Still strong.</p></div>
+  </div><div class="arrow">mint (visible) → shielded pool → burn (visible)</div>
+  <div class="node warn"><b>Pool boundary</b><span>Permit2 + forwarder · EVM addresses · amounts · timing</span><i>LEAKS TODAY</i><p>No quantum computer needed: unique amount + short gap + reused address links mint to burn.</p></div>
+ </div>
+</section>
+
+<section id="horizon" class="panel"><h2>1 · How long must this secret live?</h2>
+ <p>Nobody knows when a cryptographically relevant quantum computer (CRQC) arrives. So we show scenarios, not a prophecy.</p>
+ <div class="controls"><label>Secrecy horizon <output id="yearsOut">10 years</output><input id="years" type="range" min="1" max="25" value="10"></label>
+ <label>Payment type <select id="kind"><option value="salary">Salary / payroll</option><option value="donation">Donation</option><option value="business">Business payment</option><option value="personal" selected>Personal</option></select></label></div>
+ <div id="horizonOut" class="cards" aria-live="polite"></div>
+</section>
+
+<section id="boundary" class="panel"><h2>2 · Boundary leak calculator</h2>
+ <p>Inside the pool, sender/amount/recipient are shielded. At mint and burn they are not. Score how linkable your round-trip looks to a passive observer.</p>
+ <div class="controls grid">
+  <label>Amount uniqueness <output id="uniqOut"></output><input id="uniq" type="range" min="0" max="100" value="80"></label>
+  <label>Minutes between mint &amp; burn <output id="gapOut"></output><input id="gap" type="range" min="1" max="10080" value="30"></label>
+  <label class="check"><input id="reuse" type="checkbox" checked> Same EVM address reused</label>
+  <label class="check"><input id="round" type="checkbox"> Round amount (e.g. exactly 100.00)</label>
+ </div>
+ <div class="score"><div class="bar"><i id="bar"></i></div><strong id="score"></strong><p id="fixes"></p></div>
+</section>
+
+<section id="address" class="panel"><h2>3 · Dissect a Pay Address</h2>
+ <p>A Pay Address is your harvest surface in one string: 3 secp256k1 public keys + a SHA-256 nullifier commitment + CRC32 (big-endian) = 135 bytes, Base58-encoded per @anomaorg/anoma-app-sdk 2.0.1 (184 chars). Paste one (or generate a demo) — parsing is local, private keys are never requested.</p>
+ <div class="controls"><input id="addr" aria-label="Pay Address" placeholder="Paste Pay Address (Base58, SDK format)…" autocomplete="off"><button type="button" id="demo">Generate demo</button><button type="button" id="parse">Dissect</button></div>
+ <div id="addrOut" class="cards" aria-live="polite"></div>
+ <details><summary>Selective disclosure, honestly</summary><p>Sharing a receipt proves one payment to an auditor — and permanently links that payment to you for anyone the receipt reaches. Disclosure is a one-way door; ShieldLens covers receipt UX well, so HNDL-Lens focuses on the quantum + boundary layers they don't.</p></details>
+</section>
+
+<footer><h3>Sources &amp; honesty box</h3><ul>
+<li><a href="https://specs.anoma.net/main/implementation/risc0.html">Anoma spec — RISC0 backend</a>: STARK provers quantum-safe Yes; STARK-to-SNARK Groth16/BN254 No.</li>
+<li><a href="https://docs.anoma.net/key-management">Anoma docs — Key management</a>: secp256k1 authority/encryption/discovery, cnk = SHA-256(nk), Pay Address 135-byte layout.</li>
+<li><a href="https://docs.anoma.net/resources">Anoma docs — Resources</a>: indexer discovery-key registration trade-off.</li>
+<li>*“Quantum-safe” = no known quantum attack on the primitive at stated parameters; not a certification. Scores are educational estimates with ranges, not measurements. Demo addresses hold no funds — never send real assets to one.</li></ul>
+<p>Built for BNB Chain Privacy Hackathon · AnomaPay track · client-side, zero capital, no wallet.</p></footer>
+</main><script src="app.js"></script></body></html>
