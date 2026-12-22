@@ -22,7 +22,7 @@ main{max-width:1440px;margin:auto;padding:28px 32px 60px}
 label{display:grid;gap:8px;color:#c6d2ec;min-width:240px;flex:1}output{color:#f0b90b;font-weight:700}
 input,select,button{background:#0d1526;color:#e8eefc;border:1px solid #2a3d66;border-radius:10px;padding:11px 13px;font-size:15px}
 button{background:#f0b90b;color:#111;font-weight:800;cursor:pointer;border:0}.check{display:flex;align-items:center;gap:10px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.card{background:#0d1526;border:1px solid #22345c;border-radius:14px;padding:16px;word-break:break-all}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.card{background:#0d1526;border:1px solid #22345c;border-radius:14px;padding:16px;overflow-wrap:anywhere}
 .card b{color:#f0b90b}.score .bar{height:18px;background:#16223d;border-radius:99px;overflow:hidden}.score .bar i{display:block;height:100%;background:linear-gradient(90deg,#5eeaa0,#ffd75e,#ff8fa0);transition:width .25s}
 #score{font-size:22px;display:block;margin:10px 0}footer{margin-top:44px;color:#a9b8d8}footer a{color:#f0b90b}
 @media(max-width:900px){
@@ -58,3 +58,11 @@ button{background:#f0b90b;color:#111;font-weight:800;cursor:pointer;border:0}.ch
 
 :focus-visible{outline:3px solid #f0b90b;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+button.ghost{background:#0d1526;color:#f0b90b;border:1px solid #f0b90b88}
+.preset-row button{flex:1;min-width:180px}
+.preset-row button[aria-pressed="true"]{outline:3px solid #e8eefc;outline-offset:2px}
+#beforeAfter{margin-top:6px}
+@media(max-width:900px){.preset-row button{min-width:0;flex:1 1 100%}}
+
+@media(max-width:900px){.controls>label{flex:1 1 100%}.controls>label.check{flex:1 1 100%}}

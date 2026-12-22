@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HNDL-Lens — How long will your private payment stay private?</title>
 <meta name="description" content="Per-component quantum exposure map for AnomaPay: which parts are harvest-now-decrypt-later safe, which break under Shor, and what leaks at the pool boundary today.">
-<link rel="stylesheet" href="styles.css?v=4"></head><body>
-<header><a class="brand" href="#" aria-label="HNDL-Lens home"><span class="lens" aria-hidden="true"><i></i></span><span class="wordmark">HNDL<span class="dash">-</span><b>Lens</b></span></a><nav><a href="#map">Exposure map</a><a href="#horizon">Horizon</a><a href="#boundary">Boundary leak</a><a href="#address">Pay Address</a></nav><span class="tag">AnomaPay · BNB Privacy</span></header>
+<link rel="stylesheet" href="styles.css?v=5"></head><body>
+<header><a class="brand" href="#" aria-label="HNDL-Lens home"><span class="lens" aria-hidden="true"><i></i></span><span class="wordmark">HNDL<span class="dash">-</span><b>Lens</b></span></a><nav><a href="#map">Exposure map</a><a href="#horizon">Horizon</a><a href="#boundary">Boundary leak</a><a href="#address">Pay Address</a><a href="#export">Export</a></nav><span class="tag">AnomaPay · BNB Privacy</span></header>
 <main>
 <section class="hero" id="map">
  <div class="hero-copy"><p class="kicker">HARVEST NOW · DECRYPT LATER</p>
@@ -22,6 +22,16 @@
  </div>
 </section>
 
+<section id="presets" class="panel"><h2>One-click demo profiles</h2>
+ <p>Judges: start here. One tap sets the horizon and boundary calculator to a real-world profile.</p>
+ <div class="controls preset-row">
+  <button type="button" data-preset="retail" aria-pressed="false">Retail in a hurry</button>
+  <button type="button" data-preset="privacy" aria-pressed="false">Privacy-conscious</button>
+  <button type="button" data-preset="hndl" aria-pressed="false">HNDL high-value</button>
+ </div>
+ <p id="presetStatus" class="note" aria-live="polite">No profile applied yet — defaults show a linkable round-trip.</p>
+</section>
+
 <section id="horizon" class="panel"><h2>1 · How long must this secret live?</h2>
  <p>Nobody knows when a cryptographically relevant quantum computer (CRQC) arrives. So we show scenarios, not a prophecy.</p>
  <div class="controls"><label>Secrecy horizon <output id="yearsOut">10 years</output><input id="years" type="range" min="1" max="25" value="10"></label>
@@ -38,6 +48,8 @@
   <label class="check"><input id="round" type="checkbox"> Round amount (e.g. exactly 100.00)</label>
  </div>
  <div class="score"><div class="bar"><i id="bar"></i></div><strong id="score"></strong><p id="fixes"></p></div>
+ <div class="controls"><button type="button" id="toggleFixes" aria-pressed="false">Apply recommended fixes — see before / after</button><button type="button" id="useFixed" class="ghost">Use fixed settings</button></div>
+ <div id="beforeAfter" class="cards" aria-live="polite" hidden></div>
 </section>
 
 <section id="address" class="panel"><h2>3 · Dissect a Pay Address</h2>
@@ -47,10 +59,16 @@
  <details><summary>Selective disclosure, honestly</summary><p>Sharing a receipt proves one payment to an auditor — and permanently links that payment to you for anyone the receipt reaches. Disclosure is a one-way door; ShieldLens covers receipt UX well, so HNDL-Lens focuses on the quantum + boundary layers they don't.</p></details>
 </section>
 
+<section id="export" class="panel"><h2>4 · Export your audit</h2>
+ <p>Download a privacy hygiene checklist with your horizon verdicts, before/after boundary scores, and Pay Address dissection (if parsed above). Generated locally in your browser — nothing is uploaded, no keys involved.</p>
+ <div class="controls"><button type="button" id="exportMd">Download Markdown report</button><button type="button" id="exportJson" class="ghost">Download JSON report</button></div>
+ <p id="exportStatus" class="note" aria-live="polite"></p>
+</section>
+
 <footer><h3>Sources &amp; honesty box</h3><ul>
 <li><a href="https://specs.anoma.net/main/implementation/risc0.html">Anoma spec — RISC0 backend</a>: STARK provers quantum-safe Yes; STARK-to-SNARK Groth16/BN254 No.</li>
 <li><a href="https://docs.anoma.net/key-management">Anoma docs — Key management</a>: secp256k1 authority/encryption/discovery, cnk = SHA-256(nk), Pay Address 135-byte layout.</li>
 <li><a href="https://docs.anoma.net/resources">Anoma docs — Resources</a>: indexer discovery-key registration trade-off.</li>
 <li>*“Quantum-safe” = no known quantum attack on the primitive at stated parameters; not a certification. Scores are educational estimates with ranges, not measurements. Demo addresses hold no funds — never send real assets to one.</li></ul>
 <p>Built for BNB Chain Privacy Hackathon · AnomaPay track · client-side, zero capital, no wallet.</p></footer>
-</main><script src="app.js"></script></body></html>
+</main><script src="app.js?v=5"></script></body></html>

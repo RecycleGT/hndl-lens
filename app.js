@@ -3,7 +3,7 @@
 const clamp=(v,lo,hi,dflt)=>{v=Number(v);return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):dflt;};
 function boundaryScore({uniq,gapMin,reuse,round}){
   uniq=clamp(uniq,0,100,0);gapMin=clamp(gapMin,1,10080,10080);reuse=!!reuse;round=!!round;
-  let s=0; const why=[];
+  let s=5; const why=[]; // residual: mint/burn metadata is always visible, never truly 0
   s+=uniq*0.45; if(uniq>60)why.push('unique amount is a fingerprint');
   const t=Math.max(0,40-12*Math.log10(Math.max(1,gapMin))); s+=t; if(gapMin<120)why.push('short mint→burn gap');
   if(reuse){s+=18;why.push('address reuse links both ends');}
@@ -125,7 +125,81 @@ function demoPayAddress(){
   const c=crc32(b.slice(0,131));new DataView(b.buffer).setUint32(131,c,false); // big-endian, as SDK
   return b58encode(b); // SDK 2.0.1 canonical encoding (184 chars for real keys)
 }
-if(typeof module!=='undefined')module.exports={boundaryScore,horizonVerdict,crc32,parsePayAddress,demoPayAddress,secp256k1Pubkey,isOnCurveCompressed,b58decode,b58encode};
+/* One-click demo profiles: set horizon + boundary inputs together */
+const PRESETS={
+  retail:{label:'Retail in a hurry',blurb:'Unique amount, 15-minute round-trip, reused address.',
+    years:1,kind:'personal',uniq:95,gapMin:15,reuse:true,round:false},
+  privacy:{label:'Privacy-conscious',blurb:'Common denomination, 3-day gap, fresh address.',
+    years:10,kind:'personal',uniq:10,gapMin:4320,reuse:false,round:true},
+  hndl:{label:'HNDL high-value',blurb:'Business payment that must stay secret 15 years.',
+    years:15,kind:'business',uniq:60,gapMin:1440,reuse:false,round:false},
+};
+/* Migration simulator: the recommended-fix version of a boundary input.
+   Idempotent and never worse: common denomination, >=3-day gap, fresh
+   address, round amount. Quantum layer is NOT fixed by hygiene — the
+   report says so explicitly instead of implying a PQ upgrade exists. */
+function applyFixes(input){
+  input=input||{};
+  return {uniq:Math.min(clamp(input.uniq,0,100,0),10),
+    gapMin:Math.max(clamp(input.gapMin,1,10080,10080),4320),
+    reuse:false,round:true};
+}
+function beforeAfter(input){
+  const before=boundaryScore(input),fixed=applyFixes(input),after=boundaryScore(fixed);
+  return {before,fixedInput:fixed,after,delta:before.score-after.score};
+}
+const mdSafe=s=>String(s==null?'':s).replace(/[`#\r\n<>[\]()]/g,' ').slice(0,300);
+/* Exportable audit report. generatedAt is injected so tests stay deterministic. */
+function buildReport(state){
+  state=state||{};
+  const years=clamp(state.years,1,25,10);
+  const kind=['salary','donation','business','personal'].includes(state.kind)?state.kind:'personal';
+  const boundary={uniq:clamp(state.uniq,0,100,0),gapMin:clamp(state.gapMin,1,10080,10080),
+    reuse:!!state.reuse,round:!!state.round};
+  const ba=beforeAfter(boundary);
+  const checklist=[
+    ...ba.before.fixes.map(f=>'Boundary: '+f),
+    'Quantum: secp256k1 authority/encryption/discovery keys are Shor-broken — treat recorded ciphertexts as future-readable; hygiene fixes do not change this.',
+    'Quantum: Groth16/BN254 wrapper is not quantum-safe per Anoma spec; RISC Zero STARK core is hash-based.',
+    'Integration: verify domain separation / chain binding before reusing any signature scheme across chains (replay risk), and budget gas for large PQ signatures (ML-DSA/SLH-DSA) if migrating.',
+    'Disclosure: a shared receipt permanently links that payment — disclose selectively.',
+  ];
+  return {tool:'HNDL-Lens',version:2,generatedAt:mdSafe(state.generatedAt||''),
+    preset:state.preset&&PRESETS[state.preset]?state.preset:null,
+    horizon:{years,kind,scenarios:horizonVerdict(years,kind)},
+    boundary:{input:boundary,...ba.before},
+    migration:{fixedInput:ba.fixedInput,after:ba.after,delta:ba.delta},
+    payAddress:state.payAddress||null,
+    checklist,
+    disclaimer:'Educational simulation, client-side only. Scores are estimates, not measurements. No wallet, no private keys.'};
+}
+function reportMarkdown(r){
+  const L=['# HNDL-Lens privacy audit',''];
+  if(r.generatedAt)L.push('Generated: '+mdSafe(r.generatedAt),'');
+  if(r.preset)L.push('Profile: **'+mdSafe(PRESETS[r.preset].label)+'**','');
+  L.push('## Secrecy horizon','',
+    '- Horizon: '+r.horizon.years+' years ('+mdSafe(r.horizon.kind)+')');
+  for(const s of r.horizon.scenarios)L.push('- '+mdSafe(s.name)+': '+(s.exposed?'EXPOSED':'likely safe')+' — '+mdSafe(s.verdict));
+  L.push('','## Boundary leak (mint → pool → burn)','',
+    '- Inputs: uniqueness '+r.boundary.input.uniq+'/100, gap '+r.boundary.input.gapMin+' min, address reuse '+(r.boundary.input.reuse?'yes':'no')+', round amount '+(r.boundary.input.round?'yes':'no'),
+    '- Before fixes: **'+r.boundary.score+'/100** — '+mdSafe(r.boundary.band),
+    '- After recommended fixes: **'+r.migration.after.score+'/100** — '+mdSafe(r.migration.after.band)+' (Δ −'+r.migration.delta+')',
+    '- Fixed inputs: uniqueness '+r.migration.fixedInput.uniq+'/100, gap '+r.migration.fixedInput.gapMin+' min, fresh address, round amount');
+  if(r.boundary.why.length)L.push('- Why: '+r.boundary.why.map(mdSafe).join('; '));
+  if(r.payAddress){const a=r.payAddress;
+    L.push('','## Pay Address dissection','',
+      '- Encoding: '+mdSafe(a.encoding)+' · 135 bytes · CRC32 '+(a.crcOk?'valid (big-endian)':'MISMATCH')+(a.sdkCompatible?' · SDK 2.0.1 format':''),
+      '- Authority (secp256k1, Shor-broken, '+(a.onCurve[0]?'on-curve':'NOT on curve')+'): `'+mdSafe(a.authority)+'`',
+      '- Discovery (secp256k1, Shor-broken, '+(a.onCurve[1]?'on-curve':'NOT on curve')+'): `'+mdSafe(a.discovery)+'`',
+      '- Encryption (secp256k1, Shor-broken, '+(a.onCurve[2]?'on-curve':'NOT on curve')+'): `'+mdSafe(a.encryption)+'`',
+      '- Nullifier commitment (SHA-256, Grover-halved): `'+mdSafe(a.nullifierCommitment)+'`');}
+  L.push('','## Privacy hygiene checklist','');
+  for(const c of r.checklist)L.push('- [ ] '+mdSafe(c));
+  L.push('','---','',mdSafe(r.disclaimer),'');
+  return L.join('\n');
+}
+const reportJSON=r=>JSON.stringify(r,null,2)+'\n';
+if(typeof module!=='undefined')module.exports={boundaryScore,horizonVerdict,crc32,parsePayAddress,demoPayAddress,secp256k1Pubkey,isOnCurveCompressed,b58decode,b58encode,PRESETS,applyFixes,beforeAfter,buildReport,reportMarkdown,reportJSON};
 if(typeof document!=='undefined'){
   const $=id=>document.getElementById(id);
   const card=(title,text)=>{const d=document.createElement('div');d.className='card';
@@ -139,10 +213,37 @@ if(typeof document!=='undefined'){
     const r=boundaryScore({uniq,gapMin:gap,reuse:$('reuse').checked,round:$('round').checked});
     $('bar').style.width=r.score+'%';$('score').textContent=r.score+'/100 — '+r.band;
     $('fixes').textContent=(r.why.length?'Why: '+r.why.join('; ')+'. ':'')+'Fix: '+r.fixes.join('; ')+'.';}
+  let activePreset=null,showAfter=false,lastAddress=null;
+  const currentInput=()=>({uniq:+$('uniq').value,gapMin:+$('gap').value,reuse:$('reuse').checked,round:$('round').checked});
+  function renderBeforeAfter(){
+    const box=$('beforeAfter');box.hidden=!showAfter;
+    $('toggleFixes').setAttribute('aria-pressed',String(showAfter));
+    $('toggleFixes').textContent=showAfter?'Hide after-fixes comparison':'Apply recommended fixes — see before / after';
+    if(!showAfter)return;
+    const ba=beforeAfter(currentInput());
+    box.replaceChildren(
+      card('Before — '+ba.before.score+'/100',ba.before.band+'. '+(ba.before.why.join('; ')||'No major linkability signals.')),
+      card('After fixes — '+ba.after.score+'/100','Δ −'+ba.delta+' points. '+ba.after.band+'. Common denomination, ≥3-day gap, fresh address, round amount.'),
+      card('Honest limit','Hygiene fixes the boundary leak only. The secp256k1 keyring and Groth16 wrapper stay Shor-broken until a post-quantum migration ships.'));
+  }
+  const boundaryAll=()=>{boundary();renderBeforeAfter();};
   ['years','kind'].forEach(id=>$(id).addEventListener('input',horizon));
-  ['uniq','gap','reuse','round'].forEach(id=>$(id).addEventListener('input',boundary));
+  ['uniq','gap','reuse','round'].forEach(id=>$(id).addEventListener('input',boundaryAll));
+  document.querySelectorAll('[data-preset]').forEach(btn=>btn.onclick=()=>{
+    const p=PRESETS[btn.dataset.preset];if(!p)return;activePreset=btn.dataset.preset;
+    $('years').value=p.years;$('kind').value=p.kind;$('uniq').value=p.uniq;
+    $('gap').value=p.gapMin;$('reuse').checked=p.reuse;$('round').checked=p.round;
+    document.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+    horizon();boundaryAll();
+    const r=boundaryScore(currentInput());
+    $('presetStatus').textContent=p.label+' applied — boundary score '+r.score+'/100 ('+r.band+'). Horizon and calculator below are set; tweak any slider to explore.';
+  });
+  $('toggleFixes').onclick=()=>{showAfter=!showAfter;renderBeforeAfter();};
+  $('useFixed').onclick=()=>{const f=applyFixes(currentInput());
+    $('uniq').value=f.uniq;$('gap').value=f.gapMin;$('reuse').checked=f.reuse;$('round').checked=f.round;
+    boundaryAll();$('presetStatus').textContent='Recommended fixes applied to the calculator.';};
   $('demo').onclick=()=>{$('addr').value=demoPayAddress();$('parse').click();};
-  $('parse').onclick=()=>{try{const r=parsePayAddress($('addr').value);
+  $('parse').onclick=()=>{try{const r=parsePayAddress($('addr').value);lastAddress=r;
     const curve=i=>r.onCurve[i]?'on-curve ✓':'NOT on curve ✗';
     $('addrOut').replaceChildren(
       card('Encoding',r.encoding+' · 135 bytes · CRC32 '+(r.crcOk?'✓ valid (big-endian)':'✗ MISMATCH')+(r.sdkCompatible?' · SDK 2.0.1 format ✓':r.encoding==='Base64URL'?' · docs format, not SDK encoding':'')),
@@ -150,6 +251,23 @@ if(typeof document!=='undefined'){
       card('Discovery pubkey (secp256k1 · Shor-broken · '+curve(1)+')',r.discovery),
       card('Encryption pubkey (secp256k1 · Shor-broken — HNDL target · '+curve(2)+')',r.encryption),
       card('Nullifier commitment (SHA-256 · Grover-halved)',r.nullifierCommitment));
-  }catch(e){$('addrOut').replaceChildren(card('Invalid Pay Address',e.message));}};
-  horizon();boundary();
+  }catch(e){lastAddress=null;$('addrOut').replaceChildren(card('Invalid Pay Address',e.message));}};
+  function download(name,text,type){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }
+  const exportReport=fmt=>{
+    let addr=lastAddress;
+    if($('addr').value.trim()&&!addr){try{addr=parsePayAddress($('addr').value);}catch(e){addr=null;}}
+    const r=buildReport({generatedAt:new Date().toISOString(),preset:activePreset,
+      years:+$('years').value,kind:$('kind').value,...currentInput(),payAddress:addr});
+    if(fmt==='md')download('hndl-lens-audit.md',reportMarkdown(r),'text/markdown');
+    else download('hndl-lens-audit.json',reportJSON(r),'application/json');
+    $('exportStatus').textContent='Report downloaded ('+fmt.toUpperCase()+') — generated locally, nothing uploaded.';
+  };
+  $('exportMd').onclick=()=>exportReport('md');
+  $('exportJson').onclick=()=>exportReport('json');
+  horizon();boundaryAll();
 }

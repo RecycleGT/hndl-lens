@@ -1,6 +1,6 @@
 import {createRequire} from 'module';const require=createRequire(import.meta.url);
 globalThis.atob=s=>Buffer.from(s,'base64').toString('binary');globalThis.btoa=s=>Buffer.from(s,'binary').toString('base64');
-const {boundaryScore,horizonVerdict,crc32,parsePayAddress,demoPayAddress,secp256k1Pubkey,isOnCurveCompressed,b58decode,b58encode}=require('../app.js');
+const {boundaryScore,horizonVerdict,crc32,parsePayAddress,demoPayAddress,secp256k1Pubkey,isOnCurveCompressed,b58decode,b58encode,PRESETS,applyFixes,beforeAfter,buildReport,reportMarkdown,reportJSON}=require('../app.js');
 let fail=0;const ok=(n,c)=>{console.log((c?'PASS':'FAIL')+' '+n);if(!c)fail++;};
 ok('crc32 known vector',crc32(new TextEncoder().encode('123456789'))===0xCBF43926);
 const demo=demoPayAddress();const p=parsePayAddress(demo);
@@ -37,4 +37,24 @@ ok('SDK vector nullifier commitment bytes 0..31',sv.nullifierCommitment==='00010
 ok('b58 encode roundtrip SDK vector',b58encode(b58decode(SDK_VECTOR))===SDK_VECTOR);
 ok('demo is SDK-format base58 184 chars',demo.length===184&&p.encoding==='Base58'&&p.sdkCompatible);
 ok('base64url docs format labeled non-SDK',(()=>{const r=parsePayAddress(Buffer.from(b58decode(SDK_VECTOR)).toString('base64url'));return r.encoding==='Base64URL'&&r.crcOk&&!r.sdkCompatible&&r.authority===sv.authority;})());
+
+/* presets + before/after + export (22 Dec 2026 evening) */
+ok('preset retail linkable high',boundaryScore(PRESETS.retail).score>=70);
+ok('preset privacy blends low',boundaryScore(PRESETS.privacy).score<40);
+ok('preset hndl horizon exposed early',horizonVerdict(PRESETS.hndl.years,PRESETS.hndl.kind)[0].exposed===true);
+ok('presets deterministic',JSON.stringify(PRESETS)===JSON.stringify(PRESETS));
+ok('applyFixes never worse + idempotent',(()=>{const i={uniq:95,gapMin:15,reuse:true,round:false};const f=applyFixes(i);return boundaryScore(f).score<boundaryScore(i).score&&JSON.stringify(applyFixes(f))===JSON.stringify(f);})());
+ok('applyFixes NaN safe',(()=>{const f=applyFixes({uniq:NaN,gapMin:NaN});return Number.isFinite(boundaryScore(f).score)&&f.reuse===false;})());
+ok('beforeAfter delta positive retail',beforeAfter(PRESETS.retail).delta>40);
+ok('beforeAfter already-good delta small',beforeAfter(PRESETS.privacy).delta>=0&&beforeAfter(PRESETS.privacy).delta<=10);
+const rep=buildReport({generatedAt:'2026-12-22T00:00:00Z',preset:'retail',...PRESETS.retail,payAddress:sv});
+const md=reportMarkdown(rep);
+ok('report md has sections+scores+checklist',md.includes('# HNDL-Lens')&&md.includes('Before fixes')&&md.includes('After recommended fixes')&&md.includes('- [ ]')&&md.includes('Retail in a hurry'));
+ok('report md includes sdk address fields',md.includes(sv.authority)&&md.includes('SDK 2.0.1'));
+ok('report json parses + delta matches',(()=>{const j=JSON.parse(reportJSON(rep));return j.tool==='HNDL-Lens'&&j.migration.delta===rep.migration.delta&&j.payAddress.sdkCompatible===true;})());
+ok('report no private key material',!md.toLowerCase().includes('private key:')&&!('privateKey' in rep)&&!reportJSON(rep).includes('"priv"'));
+ok('report deterministic',reportMarkdown(buildReport({generatedAt:'2026-12-22T00:00:00Z',preset:'retail',...PRESETS.retail,payAddress:sv}))===md);
+ok('report markdown injection sanitized',(()=>{const evil=buildReport({generatedAt:'x`\n# PWNED <script>',preset:'../../etc',years:999,kind:'<b>',uniq:1e9,gapMin:-1});const m=reportMarkdown(evil);return !m.includes('# PWNED')&&!m.includes('<script>')&&evil.preset===null&&evil.horizon.years===25&&evil.horizon.kind==='personal';})());
+ok('report without address omits section',!reportMarkdown(buildReport({...PRESETS.privacy})).includes('Pay Address dissection'));
+
 console.log(fail?fail+' FAILURES':'ALL PASS');process.exit(fail?1:0);
