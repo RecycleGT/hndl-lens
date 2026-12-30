@@ -1,4 +1,6 @@
 # HNDL-Lens
+
+**Live demo:** https://recyclegt.github.io/hndl-lens/
 **How long will your private payment stay private?** Per-component quantum exposure map for AnomaPay (BNB Chain Privacy Hackathon, AnomaPay track).
 
 Shielded ≠ quantum-safe forever. AnomaPay's RISC Zero STARK core is hash-based and spec-marked quantum-safe, but its Groth16/BN254 wrapper and secp256k1 keyring are Shor-broken, its SHA-256 nullifier commitment is Grover-halved, and its mint/burn boundary leaks metadata today. HNDL-Lens shows all of it on one screen.
